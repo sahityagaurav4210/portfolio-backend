@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { Response } from 'express';
 import { Login } from '../models/login.model';
 import { User } from '../models/users.model';
@@ -119,7 +120,7 @@ class LoginController {
       { loggedInUser: _id, 'sessions.token': refreshToken },
       { $set: { 'sessions.$.logoutAt': new Date(), 'sessions.$.isLoggedIn': false } },
       modelUpdateObject()
-    );
+    ).exec();
 
     if (user) {
       await REDIS_CLIENT.del(`portfolio-backend:auth:${authorization}`);
@@ -167,7 +168,12 @@ class LoginController {
   public static async requestOtp(request: CustomReq, response: Response): Promise<Response> {
     const reply = new ApiResponse();
     const REDIS_CLIENT = connectRedis();
-    const identifier = (request.body.identifier || request.body.email || request.body.phone || '').trim();
+    const identifier = (
+      request.body.identifier ||
+      request.body.email ||
+      request.body.phone ||
+      ''
+    ).trim();
     const { captchaId } = request.body;
 
     if (!identifier) {
@@ -180,7 +186,7 @@ class LoginController {
     const normalizedIdentifier = identifier.toLowerCase();
     const user = await User.findOne({
       $or: [{ email: normalizedIdentifier }, { phone: identifier }],
-    });
+    }).exec();
 
     if (!user) {
       reply.STATUS = Status.NOT_FOUND;
@@ -193,14 +199,14 @@ class LoginController {
     const isLocal = appEnvironment === Environments.LOCAL;
 
     // Generate 6-digit OTP (default to '123456' in local environment)
-    const otp = isLocal ? '123456' : Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = isLocal ? '123456' : randomInt(100000, 1000000).toString();
 
     const otpPayload = {
       otp,
       identifier: normalizedIdentifier,
       email: user.email,
       phone: user.phone,
-      userId: user._id.toString(),
+      userId: user.id,
       verified: false,
       createdAt: new Date().toISOString(),
     };
@@ -208,7 +214,7 @@ class LoginController {
     // Store in Redis with 10-minute expiry (600s) for all user identifiers
     const redisKeys = [
       `${RedisConstants.OTP_PREFIX}:${normalizedIdentifier}`,
-      `${RedisConstants.OTP_PREFIX}:${user._id.toString()}`,
+      `${RedisConstants.OTP_PREFIX}:${user.id}`,
     ];
     if (user.email) redisKeys.push(`${RedisConstants.OTP_PREFIX}:${user.email.toLowerCase()}`);
     if (user.phone) redisKeys.push(`${RedisConstants.OTP_PREFIX}:${user.phone}`);
@@ -254,7 +260,12 @@ class LoginController {
   public static async verifyOtp(request: CustomReq, response: Response): Promise<Response> {
     const reply = new ApiResponse();
     const REDIS_CLIENT = connectRedis();
-    const identifier = (request.body.identifier || request.body.email || request.body.phone || '').trim();
+    const identifier = (
+      request.body.identifier ||
+      request.body.email ||
+      request.body.phone ||
+      ''
+    ).trim();
     const { otp } = request.body;
 
     if (!identifier || !otp) {
@@ -265,18 +276,25 @@ class LoginController {
     }
 
     const normalizedIdentifier = identifier.toLowerCase();
-    let storedDataStr = await REDIS_CLIENT.get(`${RedisConstants.OTP_PREFIX}:${normalizedIdentifier}`);
+    let storedDataStr = await REDIS_CLIENT.get(
+      `${RedisConstants.OTP_PREFIX}:${normalizedIdentifier}`
+    );
 
     // If not found directly under identifier key, try resolving by user
     if (!storedDataStr) {
       const user = await User.findOne({
         $or: [{ email: normalizedIdentifier }, { phone: identifier }],
-      });
+      }).exec();
+
       if (user) {
         storedDataStr =
-          (await REDIS_CLIENT.get(`${RedisConstants.OTP_PREFIX}:${user._id.toString()}`)) ||
-          (user.email ? await REDIS_CLIENT.get(`${RedisConstants.OTP_PREFIX}:${user.email.toLowerCase()}`) : null) ||
-          (user.phone ? await REDIS_CLIENT.get(`${RedisConstants.OTP_PREFIX}:${user.phone}`) : null);
+          (await REDIS_CLIENT.get(`${RedisConstants.OTP_PREFIX}:${user.id}`)) ||
+          (user.email
+            ? await REDIS_CLIENT.get(`${RedisConstants.OTP_PREFIX}:${user.email.toLowerCase()}`)
+            : null) ||
+          (user.phone
+            ? await REDIS_CLIENT.get(`${RedisConstants.OTP_PREFIX}:${user.phone}`)
+            : null);
       }
     }
 
@@ -301,7 +319,8 @@ class LoginController {
       `${RedisConstants.OTP_PREFIX}:${normalizedIdentifier}`,
       `${RedisConstants.OTP_PREFIX}:${storedData.userId}`,
     ];
-    if (storedData.email) redisKeys.push(`${RedisConstants.OTP_PREFIX}:${storedData.email.toLowerCase()}`);
+    if (storedData.email)
+      redisKeys.push(`${RedisConstants.OTP_PREFIX}:${storedData.email.toLowerCase()}`);
     if (storedData.phone) redisKeys.push(`${RedisConstants.OTP_PREFIX}:${storedData.phone}`);
 
     for (const key of new Set(redisKeys)) {
@@ -319,7 +338,12 @@ class LoginController {
   public static async resetPassword(request: CustomReq, response: Response): Promise<Response> {
     const reply = new ApiResponse();
     const REDIS_CLIENT = connectRedis();
-    const identifier = (request.body.identifier || request.body.email || request.body.phone || '').trim();
+    const identifier = (
+      request.body.identifier ||
+      request.body.email ||
+      request.body.phone ||
+      ''
+    ).trim();
     const { newPassword, confirmPassword, captchaId } = request.body;
 
     if (!identifier || !newPassword || !confirmPassword) {
@@ -344,21 +368,28 @@ class LoginController {
     }
 
     const normalizedIdentifier = identifier.toLowerCase();
-    let storedDataStr = await REDIS_CLIENT.get(`${RedisConstants.OTP_PREFIX}:${normalizedIdentifier}`);
+    let storedDataStr = await REDIS_CLIENT.get(
+      `${RedisConstants.OTP_PREFIX}:${normalizedIdentifier}`
+    );
     let user = await User.findOne({
       $or: [{ email: normalizedIdentifier }, { phone: identifier }],
-    }).select('+password');
+    })
+      .select('+password')
+      .exec();
 
     if (!storedDataStr && user) {
       storedDataStr =
-        (await REDIS_CLIENT.get(`${RedisConstants.OTP_PREFIX}:${user._id.toString()}`)) ||
-        (user.email ? await REDIS_CLIENT.get(`${RedisConstants.OTP_PREFIX}:${user.email.toLowerCase()}`) : null) ||
+        (await REDIS_CLIENT.get(`${RedisConstants.OTP_PREFIX}:${user.id}`)) ||
+        (user.email
+          ? await REDIS_CLIENT.get(`${RedisConstants.OTP_PREFIX}:${user.email.toLowerCase()}`)
+          : null) ||
         (user.phone ? await REDIS_CLIENT.get(`${RedisConstants.OTP_PREFIX}:${user.phone}`) : null);
     }
 
     if (!storedDataStr) {
       reply.STATUS = Status.UNAUTHORISED;
-      reply.MESSAGE = 'Session expired or OTP not verified. Please restart the password reset process.';
+      reply.MESSAGE =
+        'Session expired or OTP not verified. Please restart the password reset process.';
       reply.ENTRY_BY = identifier;
       return response.status(HTTP_STATUS_CODES.UNAUTHORISED).json(reply);
     }
@@ -383,7 +414,8 @@ class LoginController {
     await user.save(); // triggers userSchema.pre('save') which hashes password
 
     // Invalidate any existing active login sessions
-    const userLoginRecord = await Login.findOne({ loggedInUser: user._id });
+    const userLoginRecord = await Login.findOne({ loggedInUser: user._id }).exec();
+
     if (userLoginRecord && userLoginRecord.sessions?.length > 0) {
       for (const session of userLoginRecord.sessions) {
         if (session.isLoggedIn) {
@@ -404,7 +436,7 @@ class LoginController {
     // Clear OTP keys from Redis
     const redisKeys = [
       `${RedisConstants.OTP_PREFIX}:${normalizedIdentifier}`,
-      `${RedisConstants.OTP_PREFIX}:${user._id.toString()}`,
+      `${RedisConstants.OTP_PREFIX}:${user.id}`,
     ];
     if (user.email) redisKeys.push(`${RedisConstants.OTP_PREFIX}:${user.email.toLowerCase()}`);
     if (user.phone) redisKeys.push(`${RedisConstants.OTP_PREFIX}:${user.phone}`);
@@ -418,7 +450,8 @@ class LoginController {
     }
 
     reply.STATUS = Status.SUCCESS;
-    reply.MESSAGE = 'Password has been updated successfully. You can now login with your new password.';
+    reply.MESSAGE =
+      'Password has been updated successfully. You can now login with your new password.';
     reply.ENTRY_BY = identifier;
 
     return response.status(HTTP_STATUS_CODES.OK).json(reply);
