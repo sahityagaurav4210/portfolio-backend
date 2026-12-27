@@ -14,6 +14,10 @@ const ValidationMessages = {
       },
     },
     homeSection: {
+      fullName: {
+        'string.base': 'Full name must be a string.',
+        'string.pattern.base': 'Invalid full name',
+      },
       displayName: {
         'string.base': 'Display name must be a string.',
         'string.pattern.base': 'Invalid display name',

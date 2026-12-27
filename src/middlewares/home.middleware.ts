@@ -23,6 +23,10 @@ class HomeMiddleWare {
         .pattern(Patters.common.name)
         .required()
         .messages(ValidationMessages.portfolio.homeSection.displayName),
+      fullName: Joi.string()
+        .pattern(Patters.common.name)
+        .optional()
+        .messages(ValidationMessages.portfolio.homeSection.fullName),
       url: Joi.string().optional().messages(ValidationMessages.portfolio.homeSection.url),
       about: Joi.string()
         .min(10)

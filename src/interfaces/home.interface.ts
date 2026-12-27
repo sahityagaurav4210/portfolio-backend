@@ -2,6 +2,7 @@ import { IDbId, ITimestamp } from '.';
 
 export interface IHome extends IDbId, ITimestamp {
   displayName: string;
+  fullName?: string;
   url?: string;
   specialization: Array<string>;
   about: string;

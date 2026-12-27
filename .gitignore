@@ -5,4 +5,5 @@ build
 logs
 uploads
 credentials.json
+secrets.json
 assets/
