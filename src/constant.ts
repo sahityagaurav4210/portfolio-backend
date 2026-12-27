@@ -128,4 +128,6 @@ export enum RedisConstants {
   PROJECT_ADDITION_CHANNEL_NAME = 'project_additions',
   PROJECT_UPDATE_CHANNEL_NAME = 'project_updates',
   PROJECT_DELETION_CHANNEL_NAME = 'project_deletions',
+  FORGOT_PASSWORD_CHANNEL_NAME = 'forgot_password_updates',
+  OTP_PREFIX = 'portfolio-backend:otp',
 }

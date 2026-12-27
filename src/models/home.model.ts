@@ -12,6 +12,11 @@ const homeSchema = new Schema<IHome>(
       required: [true, 'Display name is required'],
       match: [Patterns.common.name, 'Invalid display name'],
     },
+    fullName: {
+      type: String,
+      trim: true,
+      match: [Patterns.common.name, 'Invalid full name'],
+    },
     url: {
       type: String,
       trim: true,
