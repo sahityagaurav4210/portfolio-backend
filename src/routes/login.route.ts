@@ -26,6 +26,23 @@ routes.get(
   asyncHandler(Controller.authentication().getMe)
 );
 
+routes.post(
+  '/forgot-password/request-otp',
+  asyncHandler(Middleware.authentication().checkIfCaptchaValidated),
+  asyncHandler(Controller.authentication().requestOtp)
+);
+
+routes.post(
+  '/forgot-password/verify-otp',
+  asyncHandler(Controller.authentication().verifyOtp)
+);
+
+routes.post(
+  '/forgot-password/reset',
+  asyncHandler(Middleware.authentication().checkIfCaptchaValidated),
+  asyncHandler(Controller.authentication().resetPassword)
+);
+
 routes.use('/tokens', tokenRoutes);
 
 export default routes;
